@@ -321,3 +321,4 @@ td .dd{min-width:150px}.decide .dd{width:200px}
 .flt small{font-size:12px;color:var(--mu)}
 .flx{position:absolute;top:50%;right:8px;transform:translateY(-50%);width:24px;height:24px;border-radius:50%;border:0;background:transparent;color:var(--mu);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center}
 .flx:hover{background:var(--er);color:#fff}
+.titleedit{margin:4px 0 12px}.titleedit input{width:100%;font-size:24px;font-weight:700;padding:8px 10px;box-sizing:border-box}

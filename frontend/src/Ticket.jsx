@@ -13,6 +13,7 @@ function eventText(e) {
   if (e.type === "ASSIGNED") return e.body ?? "changed the assignee";
   if (e.type === "DESCRIPTION") return "edited the description";
   if (e.type === "DUE_DATE") return e.body ?? "changed the due date";
+  if (e.type === "TITLE") return e.body ?? "changed the title";
   if (e.type === "STATUS") {
     if (e.fromStatus === "IN_REVIEW" && e.toStatus === "TODO") return "rejected this ticket and sent it back to To Do";
     if (e.toStatus === "APPROVED") return "approved this ticket";
@@ -159,6 +160,8 @@ export default function Ticket() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [editTitle, setEditTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
   const pick = useRef(null);
 
   const load = useCallback(() => {
@@ -214,6 +217,7 @@ export default function Ticket() {
   // A manager who was only assigned this ticket works on it like a team member.
   const owner = !!p.canManage;
   const decider = owner || user.role === "CLIENT";
+  const canApprove = !!p.canApprove; // false for the person who created the ticket (super managers excepted)
   const pickDecision = (v) => {
     if (v === "APPROVE") move("APPROVED");
     else if (v === "REJECT") setRej(true);
@@ -227,7 +231,29 @@ export default function Ticket() {
         <div>
           <section className="pn">
             <div className="id">{p.key}</div>
-            <h1 className="tt">{p.title}</h1>
+            {editTitle ? (
+              <div className="titleedit">
+                <input id="te" maxLength={200} autoFocus value={titleDraft} onChange={(e) => setTitleDraft(e.target.value)} aria-label="Ticket title"
+                  onKeyDown={(e) => { if (e.key === "Escape") { setEditTitle(false); setErr(""); } }} />
+                <div className="acts">
+                  <button className="btn" disabled={saving || !titleDraft.trim() || titleDraft.trim() === p.title}
+                    onClick={async () => {
+                      setSaving(true);
+                      const ok = await run(() => api(`/tickets/${p.key}/title`, { method: "PUT", body: { title: titleDraft } }));
+                      setSaving(false);
+                      if (ok) setEditTitle(false);
+                    }}>{saving ? "Saving…" : "Save title"}</button>
+                  <button className="btn g" disabled={saving} onClick={() => { setEditTitle(false); setErr(""); }}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h1 className="tt">{p.title}</h1>
+                {!(p.status === "APPROVED" && user.role === "ASSIGNEE") && (
+                  <button className="lnk descbtn" style={{ marginTop: 0, marginBottom: 8 }} onClick={() => { setTitleDraft(p.title); setErr(""); setEditTitle(true); }}>Edit title</button>
+                )}
+              </>
+            )}
             {editing ? (
               <div className="descedit">
                 <label htmlFor="de">Description</label>
@@ -292,10 +318,11 @@ export default function Ticket() {
             {decider && (
               <div className="decide">
                 <label htmlFor="dc">Decision</label>
-                <Dropdown id="dc" value={decision} disabled={p.status !== "IN_REVIEW" && p.status !== "APPROVED"} onChange={pickDecision}
+                <Dropdown id="dc" value={decision} disabled={(p.status !== "IN_REVIEW" && p.status !== "APPROVED") || (!canApprove && p.status === "IN_REVIEW")} onChange={pickDecision}
                   options={[{ value: "NONE", label: "Not selected" }, { value: "APPROVE", label: "Approve", disabled: p.status === "APPROVED" }, { value: "REJECT", label: "Reject", disabled: p.status === "APPROVED" }]} />
                 {p.status === "APPROVED" ? <span className="note">Approved. Change the status on the right to reopen it.</span>
-                  : p.status !== "IN_REVIEW" && <span className="note">Available when the ticket is In Review.</span>}
+                  : p.status !== "IN_REVIEW" ? <span className="note">Available when the ticket is In Review.</span>
+                  : !canApprove && <span className="note">You created this ticket, so someone else has to approve or reject it.</span>}
               </div>
             )}
             {rej && (
@@ -359,7 +386,7 @@ export default function Ticket() {
               <Dropdown ariaLabel="Change status" value={p.status} disabled={p.status === "APPROVED" && !decider} onChange={pickStatus}
                 options={STATUSES.map((s) => ({
                   value: s.key, label: s.label,
-                  disabled: s.key === "APPROVED" ? p.status !== "APPROVED" : s.key === "TODO" && p.status === "IN_REVIEW" && !decider,
+                  disabled: s.key === "APPROVED" ? p.status !== "APPROVED" : s.key === "TODO" && p.status === "IN_REVIEW" && !canApprove,
                 }))} />
               {p.status === "APPROVED" && !decider && <div className="note lock">Approved and locked. The client’s manager or the client can reopen it.</div>}
             </dd>

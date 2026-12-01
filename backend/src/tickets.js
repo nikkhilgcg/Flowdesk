@@ -330,6 +330,11 @@ processRouter.get(
     res.json({
       ...dto(p),
       canManage: ownsTicket(req.user, p),
+      // Approve / reject: the client's manager or the client, but never the person who created the ticket
+      // (a super manager is the exception, so a ticket can never get stuck with nobody able to decide).
+      canApprove:
+        (ownsTicket(req.user, p) || req.user.role === "CLIENT") &&
+        (req.user.role === "SUPER_MANAGER" || createdBy !== req.user.id),
       statusBy: last ? (last.actor?.name ?? DELETED_USER) : null,
       // Whoever created it, the manager who owns its client, and any super manager can delete a ticket.
       canDelete:
@@ -769,6 +774,34 @@ processRouter.delete(
   }),
 );
 
+// Edit the title of a ticket. Same rule as the description: whoever can see the ticket may do it, except that a
+// team member cannot touch an approved (locked) ticket. The change is written to the activity log.
+processRouter.put(
+  "/tickets/:key/title",
+  h(async (req, res) => {
+    const u = req.user;
+    const { title } = z
+      .object({ title: z.string().trim().min(1, "Enter a title").max(200) })
+      .parse(req.body);
+    const p = await find(u, req.params.key);
+    if (p.status === "APPROVED" && u.role === "ASSIGNEE")
+      throw new HttpError(403, "This ticket is approved and locked");
+    if (title === p.title) throw new HttpError(400, "Nothing was changed");
+    const [updated] = await prisma.$transaction([
+      prisma.process.update({ where: { id: p.id }, data: { title }, include }),
+      prisma.processEvent.create({
+        data: {
+          processId: p.id,
+          actorId: u.id,
+          type: "TITLE",
+          body: `changed the title from "${p.title}" to "${title}"`,
+        },
+      }),
+    ]);
+    res.json(dto(updated));
+  }),
+);
+
 // Edit the description of a ticket. Whoever can see the ticket may edit it, except that a team member
 // cannot touch an approved (locked) process. Each edit is written to the activity log. Anyone newly
 // @mentioned in the new text gets a notification, the same as when the ticket was created.
@@ -855,6 +888,18 @@ processRouter.post(
         403,
         "This ticket is approved and locked. Only the client's manager or the client can reopen it",
       );
+    if ((approve || reject) && u.role !== "SUPER_MANAGER") {
+      const first = await prisma.processEvent.findFirst({
+        where: { processId: p.id, type: "CREATED" },
+        orderBy: { id: "asc" },
+        select: { actorId: true },
+      });
+      if (first?.actorId === u.id)
+        throw new HttpError(
+          403,
+          "You created this ticket, so someone else has to approve or reject it",
+        );
+    }
     if (approve && p.status !== "IN_REVIEW")
       throw new HttpError(400, "Only a ticket in review can be approved");
     if (reject && !reason)

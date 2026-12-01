@@ -36,6 +36,7 @@ enum EventType {
   COMMENT 
   DESCRIPTION 
   DUE_DATE
+  TITLE
   }
 
 // Every client belongs to the manager who created it. A manager only sees tickets of their own clients.
