@@ -5,6 +5,8 @@
 .fsum{margin:0 0 18px;color:var(--mu);font-size:14px;font-weight:500}
 .fsum b{color:var(--tx)}
 .fsum small{display:block;margin-top:2px;color:var(--ph);font-size:12.5px}
+.dfl{display:flex;gap:8px;align-items:center}.dfl .dd{flex:1;min-width:150px}
+.dpick{min-height:42px;box-sizing:border-box;font:inherit;color:var(--tx);cursor:pointer}
 .more{width:100%;margin-top:8px}
 .av.od{background:#fdecec;color:#b42324}
 .ni.od .nb>span:first-child{color:#8f1d1d}
@@ -29,7 +31,3 @@
 @keyframes lddot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @keyframes ldin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.ld-arc,.ld-orb{animation-duration:2.6s}.ld-in{animation:none}.ld-core,.ld-core::after,.ld-dots i{animation:none}}
-/* dark theme */
-[data-theme="dark"] .av.od{background:#3a1c24;color:#ff9a9a}
-[data-theme="dark"] .ni.od .nb>span:first-child{color:#ff9a9a}
-[data-theme="dark"] .ld-core{background:radial-gradient(circle at 35% 30%,#8fa8ff,var(--ac) 70%)}
