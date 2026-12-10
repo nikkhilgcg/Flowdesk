@@ -3,7 +3,7 @@ import pkg from "@prisma/client";
 
 const prisma = new pkg.PrismaClient();
 const PASSWORD = "password123";
-const FLOW = ["TODO", "IN_PROGRESS", "IN_REVIEW", "APPROVED"];
+const FLOW = ["TODO", "IN_PROGRESS", "COMPLETED", "APPROVED"];
 
 async function main() {
   // Never wipe a database that already has people in it, unless explicitly forced.
@@ -48,12 +48,12 @@ async function main() {
 
   // Created in order on a fresh table, so they become TKT-101 ... TKT-107
   const rows = [
-    ["Quarterly filing preparation", "Collect ledgers and prepare the filing pack for GT.", gt.id, arjun.id, "IN_REVIEW", "HIGH", "2026-11-20", 0],
+    ["Quarterly filing preparation", "Collect ledgers and prepare the filing pack for GT.", gt.id, arjun.id, "COMPLETED", "HIGH", "2026-11-20", 0],
     ["Vendor onboarding checklist", "Verify vendor documents and complete the onboarding checklist.", gt.id, sana.id, "IN_PROGRESS", "MEDIUM", "2026-11-25", 1],
     ["Annual compliance review", "Review last year findings and update the compliance tracker.", acme.id, arjun.id, "TODO", "HIGH", "2026-11-18", 0],
     ["Invoice reconciliation", "Reconcile open invoices against bank statements.", acme.id, dev.id, "IN_PROGRESS", "LOW", "2026-12-02", 0],
     ["Policy document refresh", "Refresh and republish the internal policy documents.", nw.id, sana.id, "APPROVED", "LOW", "2026-11-10", 0],
-    ["Audit evidence collection", "Collect and index audit evidence.", nw.id, dev.id, "IN_REVIEW", "MEDIUM", "2026-11-22", 2],
+    ["Audit evidence collection", "Collect and index audit evidence.", nw.id, dev.id, "COMPLETED", "MEDIUM", "2026-11-22", 2],
     ["Contract renewal workflow", "Prepare renewal terms and route for sign-off.", gt.id, dev.id, "TODO", "MEDIUM", "2026-12-05", 0],
     ["Brand asset handover", "Collect and hand over the final brand assets.", zenith.id, arjun.id, "IN_PROGRESS", "MEDIUM", "2026-11-28", 0],
   ];

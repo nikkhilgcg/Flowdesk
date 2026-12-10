@@ -2,8 +2,8 @@
   --bg:#f4f6fb; --sf:#ffffff; --tx:#0f1b3d; --mu:#5b6785; --ph:#66728f;
   --bd:#e1e6f0; --ib:#aeb9d3; --col:#e9edf7; --ac:#2f5bff; --ac2:#1e45d6; --as:#e8eeff;
   --ok:#0b8458; --wa:#8a5a00; --er:#c8302f;
-  --s-todo:#6b7894; --s-prog:#2f5bff; --s-review:#f08c00; --s-done:#12a66e;
-  --n-todo:#4b5873; --n-prog:#2f5bff; --n-review:#b45f00; --n-done:#0b8458;
+  --s-todo:#6b7894; --s-prog:#2f5bff; --s-review:#f08c00; --s-done:#12a66e; --s-comp:#7c3aed;
+  --n-todo:#4b5873; --n-prog:#2f5bff; --n-review:#b45f00; --n-done:#0b8458; --n-comp:#6d28d9;
   --sh:0 1px 2px rgba(15,27,61,.06);
 }
 *{box-sizing:border-box}
@@ -39,7 +39,7 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
 .stat span{display:flex;align-items:center;gap:8px;color:var(--mu);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 .stat b{display:block;font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.2;margin-top:6px;color:var(--nc,var(--tx))}
 .sd{flex:none;width:9px;height:9px;border-radius:50%;background:var(--sc,var(--mu));display:inline-block}
-.todo{--sc:var(--s-todo);--nc:var(--n-todo)}.prog{--sc:var(--s-prog);--nc:var(--n-prog)}.review{--sc:var(--s-review);--nc:var(--n-review)}.done{--sc:var(--s-done);--nc:var(--n-done)}
+.todo{--sc:var(--s-todo);--nc:var(--n-todo)}.prog{--sc:var(--s-prog);--nc:var(--n-prog)}.review{--sc:var(--s-review);--nc:var(--n-review)}.done{--sc:var(--s-done);--nc:var(--n-done)}.comp{--sc:var(--s-comp);--nc:var(--n-comp)}
 
 .bar{display:flex;gap:12px;align-items:center;margin-bottom:18px;flex-wrap:wrap}
 .search{min-width:300px}
@@ -73,6 +73,7 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
 .st.prog{background:#e3ebff;color:#1e45d6;border-color:#c3d2ff}
 .st.review{background:#fff1d6;color:var(--wa);border-color:#f3d79b}
 .st.done{background:#ddf5ea;color:#0b6b47;border-color:#b5e4ce}
+.st.comp{background:#efe6ff;color:#5b21b6;border-color:#d6c2fb}
 .empty{color:var(--mu);text-align:center;padding:36px 0;font-weight:500}.empty.small{padding:22px 0}
 
 .tw{overflow-x:auto;background:var(--sf);border:1px solid var(--bd);border-radius:14px;box-shadow:var(--sh)}
@@ -267,8 +268,8 @@ td .dd{min-width:150px}.decide .dd{width:200px}
   --bg:#0b1020; --sf:#151c30; --tx:#e7ecf8; --mu:#9aa6c4; --ph:#7f8bab;
   --bd:#26304a; --ib:#3a4668; --col:#1c2540; --ac:#5b7fff; --ac2:#8fa8ff; --as:#1f2b55;
   --ok:#3ecf94; --wa:#f2b84b; --er:#ff6b6b;
-  --s-todo:#8793b3; --s-prog:#5b7fff; --s-review:#f5a524; --s-done:#3ecf94;
-  --n-todo:#aab4d0; --n-prog:#8fa8ff; --n-review:#f5b84b; --n-done:#3ecf94;
+  --s-todo:#8793b3; --s-prog:#5b7fff; --s-review:#f5a524; --s-done:#3ecf94; --s-comp:#a78bfa;
+  --n-todo:#aab4d0; --n-prog:#8fa8ff; --n-review:#f5b84b; --n-done:#3ecf94; --n-comp:#c4b5fd;
   --sh:0 1px 2px rgba(0,0,0,.4);
 }
 /* dark theme: replace the hard-coded light colours */
@@ -291,6 +292,7 @@ td .dd{min-width:150px}.decide .dd{width:200px}
 [data-theme="dark"] .st.prog{background:#1b2b5c;color:#a9bcff;border-color:#2d448f}
 [data-theme="dark"] .st.review{background:#3a2e12;color:var(--wa);border-color:#6b5420}
 [data-theme="dark"] .st.done{background:#12362a;color:#6fe0b0;border-color:#1f6149}
+[data-theme="dark"] .st.comp{background:#2a1b52;color:#c4a8ff;border-color:#4b3590}
 [data-theme="dark"] tbody tr:hover{background:#1a2340}
 [data-theme="dark"] .mn.me{background:#3a2e12;color:var(--wa)}
 [data-theme="dark"] .ni.un{background:#1a2650}

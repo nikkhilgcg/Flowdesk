@@ -19,7 +19,14 @@ const defaultDue = (priority) => {
     ),
   );
 };
-const STATUSES = ["TODO", "IN_PROGRESS", "IN_REVIEW", "APPROVED"];
+const STATUSES = ["TODO", "IN_PROGRESS", "IN_REVIEW", "COMPLETED"];
+// Completed tickets are locked for team members (they can no longer edit title, description, files or due date).
+const lockedFor = (u, p) =>
+  u.role === "ASSIGNEE" && p.status === "COMPLETED";
+const lockMsg = (p) =>
+  p.status === "COMPLETED"
+    ? "This ticket is completed and locked"
+    : "This ticket is locked";
 
 // ---- visibility: the single place that decides who can see which ticket ----
 // A manager sees the tickets of the clients they own, plus any ticket assigned to them or where they were @mentioned
@@ -81,7 +88,7 @@ const dto = (p) => ({
   status: p.status,
   reworkCount: p.reworkCount,
   createdAt: p.createdAt,
-  approvedAt: p.approvedAt,
+  completedAt: p.completedAt,
   client: {
     id: p.client.id,
     name: p.client.name,
@@ -330,11 +337,12 @@ processRouter.get(
     res.json({
       ...dto(p),
       canManage: ownsTicket(req.user, p),
-      // Approve / reject: the client's manager or the client, but never the person who created the ticket
-      // (a super manager is the exception, so a ticket can never get stuck with nobody able to decide).
-      canApprove:
-        (ownsTicket(req.user, p) || req.user.role === "CLIENT") &&
-        (req.user.role === "SUPER_MANAGER" || createdBy !== req.user.id),
+      // Mark completed: the assignee, the creator, the manager who owns the client, or a super manager.
+      canComplete:
+        p.status !== "COMPLETED" &&
+        (p.assigneeId === req.user.id ||
+          createdBy === req.user.id ||
+          ownsTicket(req.user, p)),
       statusBy: last ? (last.actor?.name ?? DELETED_USER) : null,
       // Whoever created it, the manager who owns its client, and any super manager can delete a ticket.
       canDelete:
@@ -476,8 +484,7 @@ processRouter.post(
   h(async (req, res) => {
     const u = req.user;
     const p = await find(u, req.params.key);
-    if (p.status === "APPROVED" && u.role === "ASSIGNEE")
-      throw new HttpError(403, "This ticket is approved and locked");
+    if (lockedFor(u, p)) throw new HttpError(403, lockMsg(p));
     const img = readUpload(req);
     if (
       (await prisma.attachment.count({
@@ -717,8 +724,12 @@ processRouter.put(
       })
       .parse(req.body);
     const p = await find(u, req.params.key);
-    if (p.status === "APPROVED" && u.role === "ASSIGNEE")
-      throw new HttpError(403, "This ticket is approved and locked");
+    if (p.status === "COMPLETED")
+      throw new HttpError(
+        400,
+        "A completed ticket's due date can't be changed. Move it back to In Progress first",
+      );
+    if (lockedFor(u, p)) throw new HttpError(403, lockMsg(p));
     const next = new Date(dueDate);
     if (Number.isNaN(next.getTime()))
       throw new HttpError(400, "Pick a valid date");
@@ -784,8 +795,7 @@ processRouter.put(
       .object({ title: z.string().trim().min(1, "Enter a title").max(200) })
       .parse(req.body);
     const p = await find(u, req.params.key);
-    if (p.status === "APPROVED" && u.role === "ASSIGNEE")
-      throw new HttpError(403, "This ticket is approved and locked");
+    if (lockedFor(u, p)) throw new HttpError(403, lockMsg(p));
     if (title === p.title) throw new HttpError(400, "Nothing was changed");
     const [updated] = await prisma.$transaction([
       prisma.process.update({ where: { id: p.id }, data: { title }, include }),
@@ -813,8 +823,7 @@ processRouter.put(
       .object({ description: z.string().trim().max(5000) })
       .parse(req.body);
     const p = await find(u, req.params.key);
-    if (p.status === "APPROVED" && u.role === "ASSIGNEE")
-      throw new HttpError(403, "This ticket is approved and locked");
+    if (lockedFor(u, p)) throw new HttpError(403, lockMsg(p));
     if (description === p.description)
       throw new HttpError(400, "Nothing was changed");
     const people = await mentionable(p);
@@ -858,10 +867,11 @@ processRouter.put(
 );
 
 // ---- status changes ----
+// Flow: To Do -> In Progress -> In Review -> Completed.
 // Anyone who can see a ticket can move it between To Do, In Progress and In Review.
-// Approving, and rejecting (sending it back from In Review to To Do with a reason), is a decision
-// that only a manager or the client can make. Rejection counts as rework.
-// Once approved, a ticket is locked: only a manager or the client can reopen it.
+// Sending a ticket back from In Review to To Do needs a reason and counts as rework.
+// Only the person the ticket is assigned to, the person who created it, the manager who owns the client, or a super manager can mark it Completed (after confirming with the client).
+// A Completed ticket keeps its due date (shown as "was due ...") but is never overdue. Anyone who can see it can reopen it.
 processRouter.post(
   "/tickets/:key/transition",
   h(async (req, res) => {
@@ -875,47 +885,34 @@ processRouter.post(
     const p = await find(u, req.params.key);
     if (p.status === to)
       throw new HttpError(400, "The ticket is already in that status");
-    const approve = to === "APPROVED";
-    const reject = p.status === "IN_REVIEW" && to === "TODO";
-    const decider = ownsTicket(u, p) || u.role === "CLIENT";
-    if ((approve || reject) && !decider)
-      throw new HttpError(
-        403,
-        "Only the client's manager or the client can approve or reject",
-      );
-    if (p.status === "APPROVED" && !decider)
-      throw new HttpError(
-        403,
-        "This ticket is approved and locked. Only the client's manager or the client can reopen it",
-      );
-    if ((approve || reject) && u.role !== "SUPER_MANAGER") {
+    const complete = to === "COMPLETED";
+    const sendBack = p.status === "IN_REVIEW" && to === "TODO";
+    if (complete) {
       const first = await prisma.processEvent.findFirst({
         where: { processId: p.id, type: "CREATED" },
         orderBy: { id: "asc" },
         select: { actorId: true },
       });
-      if (first?.actorId === u.id)
+      if (!(p.assigneeId === u.id || first?.actorId === u.id || ownsTicket(u, p)))
         throw new HttpError(
           403,
-          "You created this ticket, so someone else has to approve or reject it",
+          "Only the assignee, the creator, the client's manager or a super manager can mark it completed",
         );
     }
-    if (approve && p.status !== "IN_REVIEW")
-      throw new HttpError(400, "Only a ticket in review can be approved");
-    if (reject && !reason)
-      throw new HttpError(400, "A reason is required to reject");
+    if (sendBack && !reason)
+      throw new HttpError(400, "A reason is required to send it back");
     await prisma.$transaction(async (tx) => {
       // updateMany with the old status guards against two people acting at once
       const r = await tx.process.updateMany({
         where: { id: p.id, status: p.status },
         data: {
           status: to,
-          ...(reject ? { reworkCount: { increment: 1 } } : {}),
-          // approved = completed: remember when. Reopening clears it.
-          ...(approve
-            ? { approvedAt: new Date() }
-            : p.status === "APPROVED"
-              ? { approvedAt: null }
+          ...(sendBack ? { reworkCount: { increment: 1 } } : {}),
+          // completed: remember when. Reopening clears it.
+          ...(complete
+            ? { completedAt: new Date(), overdueNotifiedDays: 0 }
+            : p.status === "COMPLETED"
+              ? { completedAt: null }
               : {}),
         },
       });
@@ -928,11 +925,11 @@ processRouter.post(
           type: "STATUS",
           fromStatus: p.status,
           toStatus: to,
-          body: reject ? reason : null,
+          body: sendBack ? reason : null,
         },
       });
-      // Approved tickets are no longer overdue: remove their unread overdue reminders.
-      if (approve)
+      // Completed tickets are no longer overdue: remove their unread overdue reminders.
+      if (complete)
         await tx.notification.deleteMany({
           where: { processId: p.id, type: "OVERDUE", readAt: null },
         });

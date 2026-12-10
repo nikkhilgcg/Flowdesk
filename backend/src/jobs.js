@@ -16,24 +16,32 @@ const today = () => {
 };
 const dayOf = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
-// Tickets approved before the approvedAt column existed: use the time of their last "approved" status change.
-async function backfillApprovedAt() {
-  await prisma.$executeRaw`
-    UPDATE "Process" p
-    SET "approvedAt" = COALESCE(
-      (SELECT MAX(e."createdAt") FROM "ProcessEvent" e WHERE e."processId" = p.id AND e."type" = 'STATUS' AND e."toStatus" = 'APPROVED'),
-      p."updatedAt")
-    WHERE p."status" = 'APPROVED' AND p."approvedAt" IS NULL`;
+// One-time change of the ticket flow: the old "Completed" (which was used as the review step) becomes In Review,
+// and the old "Approved" becomes Completed. AppMigration remembers that it ran, so it never runs twice.
+async function migrateFlow() {
+  await prisma.$transaction(async (tx) => {
+    const marker = await tx.appMigration.createMany({ data: [{ name: "flow-review-completed" }], skipDuplicates: true });
+    if (marker.count === 0) return;
+    await tx.$executeRaw`UPDATE "Process" SET "status" = 'IN_REVIEW', "completedAt" = NULL WHERE "status" = 'COMPLETED'`;
+    await tx.$executeRaw`UPDATE "ProcessEvent" SET "fromStatus" = 'IN_REVIEW' WHERE "fromStatus" = 'COMPLETED'`;
+    await tx.$executeRaw`UPDATE "ProcessEvent" SET "toStatus" = 'IN_REVIEW' WHERE "toStatus" = 'COMPLETED'`;
+    await tx.$executeRaw`UPDATE "Process" SET "status" = 'COMPLETED', "completedAt" = COALESCE("approvedAt", "updatedAt"), "overdueNotifiedDays" = 0 WHERE "status" = 'APPROVED'`;
+    await tx.$executeRaw`UPDATE "ProcessEvent" SET "fromStatus" = 'COMPLETED' WHERE "fromStatus" = 'APPROVED'`;
+    await tx.$executeRaw`UPDATE "ProcessEvent" SET "toStatus" = 'COMPLETED' WHERE "toStatus" = 'APPROVED'`;
+    await tx.$executeRaw`
+      DELETE FROM "Notification" n USING "Process" p
+      WHERE n."processId" = p.id AND n."type" = 'OVERDUE' AND n."readAt" IS NULL AND p."status" = 'COMPLETED'`;
+  });
 }
 
-// Once a day per overdue ticket (not yet approved) everyone involved gets "overdue by N days":
+// Once a day per overdue ticket (not yet completed) everyone involved gets "overdue by N days":
 // whoever created it, its assignee, the manager who owns the client, and every super manager.
 // Process.overdueNotifiedDays remembers the last N sent, so a ticket is reminded at most once per day,
 // however often this runs or the server restarts.
 export async function notifyOverdue() {
   const now = today();
   const rows = await prisma.process.findMany({
-    where: { status: { not: "APPROVED" }, dueDate: { lt: new Date(now) } },
+    where: { status: { not: "COMPLETED" }, dueDate: { lt: new Date(now) } },
     select: {
       id: true, dueDate: true, assigneeId: true, overdueNotifiedDays: true,
       client: { select: { managerId: true } },
@@ -54,7 +62,7 @@ export async function notifyOverdue() {
     await prisma.$transaction(async (tx) => {
       // Claim this day first, so two runs at the same moment cannot both send it.
       const claimed = await tx.process.updateMany({
-        where: { id: r.id, status: { not: "APPROVED" }, overdueNotifiedDays: r.overdueNotifiedDays },
+        where: { id: r.id, status: { not: "COMPLETED" }, overdueNotifiedDays: r.overdueNotifiedDays },
         data: { overdueNotifiedDays: days },
       });
       if (claimed.count === 0) return;
@@ -67,6 +75,6 @@ export async function notifyOverdue() {
 
 export function startJobs() {
   const run = () => notifyOverdue().catch((e) => console.error("Overdue reminders failed:", e));
-  backfillApprovedAt().catch((e) => console.error("approvedAt backfill failed:", e)).finally(run);
+  migrateFlow().catch((e) => console.error("Flow migration failed:", e)).finally(run);
   setInterval(run, 10 * 60 * 1000).unref();   // checks every 10 minutes; each ticket is still reminded once a day
 }

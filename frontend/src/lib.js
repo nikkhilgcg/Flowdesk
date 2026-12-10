@@ -2,9 +2,10 @@ export const STATUSES = [
   { key: "TODO", label: "To Do", css: "todo" },
   { key: "IN_PROGRESS", label: "In Progress", css: "prog" },
   { key: "IN_REVIEW", label: "In Review", css: "review" },
-  { key: "APPROVED", label: "Approved", css: "done" },
+  { key: "COMPLETED", label: "Completed", css: "done" },
 ];
 export const SL = Object.fromEntries(STATUSES.map((s) => [s.key, s]));
+SL.APPROVED = SL.COMPLETED;   // Approved was removed: those tickets are Completed now
 export const PRIO = {
   HIGH: { label: "High", css: "high" },
   MEDIUM: { label: "Medium", css: "med" },

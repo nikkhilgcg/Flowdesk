@@ -20,7 +20,9 @@ enum Status {
   TODO 
   IN_PROGRESS 
   IN_REVIEW 
+  // APPROVED is no longer used: those tickets became COMPLETED at startup (see jobs.js). Kept so the database enum stays valid.
   APPROVED 
+  COMPLETED 
 }
 
 enum Priority { 
@@ -80,6 +82,8 @@ model Process {
   // Set when the ticket is approved (approved = completed) and cleared if it is reopened.
   // The "completed in month" filter on the dashboard uses it.
   approvedAt  DateTime?
+  // Set when the assignee or creator marks the ticket Completed. Cleared if it is reopened.
+  completedAt DateTime?
   // The "overdue by N days" the last overdue reminder was sent for (0 = none yet). Reset when the due date changes.
   overdueNotifiedDays Int    @default(0)
   clientId    Int
@@ -157,4 +161,10 @@ model Attachment {
   @@index([processId])
   @@index([eventId])
   @@index([uploaderId])
+}
+
+// Remembers which one-time data migrations have already run (see jobs.js).
+model AppMigration {
+  name   String   @id
+  doneAt DateTime @default(now())
 }
